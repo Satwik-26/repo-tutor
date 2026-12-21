@@ -1,41 +1,61 @@
 // Vercel serverless function: POST /api/gemini  { prompt: "..." }  ->  { text: "..." }
 // It exists so the Gemini API key lives on the server (an env var) and never reaches the browser.
 // A visitor can still send their own key in the x-gemini-key header (set in the app's settings).
+// Written with the web-standard Request/Response API, so it reads like browser fetch code.
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+// Tried in order. The free tier often answers 503 "high demand" or 429 "quota", so we retry the
+// main model once, then fall back to a lighter model that has its own separate quota.
+const PRIMARY = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+const FALLBACK = "gemini-3.1-flash-lite";
+const ATTEMPTS = [PRIMARY, PRIMARY, FALLBACK, FALLBACK];
+const RETRYABLE = new Set([429, 500, 503, 504]);
 const MAX_PROMPT_CHARS = 400_000; // roughly 100k tokens, plenty for a small repo
 
-export default async function handler(req, res) {
-  if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
+export const config = { maxDuration: 300 }; // big repos plus retries can take a few minutes
 
-  const prompt = req.body?.prompt;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function callGemini(model, key, prompt) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        // Ask for raw JSON back, so the browser can JSON.parse it without stripping ``` fences.
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    const data = await res.json().catch(() => ({}));
+    // A response holds candidates -> content -> parts; join the text parts of the first candidate.
+    const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+    return { status: res.status, text, error: data.error?.message };
+  } catch (err) {
+    return { status: 504, error: `${model} took too long (${err.name})` };
+  }
+}
+
+export async function POST(request) {
+  const body = await request.json().catch(() => ({}));
+  const prompt = body.prompt;
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > MAX_PROMPT_CHARS) {
-    return res.status(400).json({ error: "Prompt is missing or too long." });
+    return Response.json({ error: "Prompt is missing or too long." }, { status: 400 });
   }
 
   // shortcut: anyone can call this endpoint with any prompt. With a free-tier key that only burns the daily quota, never money. Add rate limiting if billing is ever turned on.
-  const key = req.headers["x-gemini-key"] || process.env.GEMINI_API_KEY;
-  if (!key) return res.status(500).json({ error: "No Gemini key on the server. Add your own key in Settings." });
+  const key = request.headers.get("x-gemini-key") || process.env.GEMINI_API_KEY;
+  if (!key) return Response.json({ error: "No Gemini key on the server. Add your own key in Settings." }, { status: 500 });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-  const gemini = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      // Ask for raw JSON back, so the browser can JSON.parse it without stripping ``` fences.
-      generationConfig: { responseMimeType: "application/json" },
-    }),
-  });
-
-  const data = await gemini.json().catch(() => ({}));
-  if (!gemini.ok) {
-    const msg = data.error?.message || `Gemini returned ${gemini.status}`;
-    return res.status(gemini.status).json({ error: msg });
+  let last;
+  for (const [i, model] of ATTEMPTS.entries()) {
+    if (i > 0) await sleep(1000 * 2 ** (i - 1)); // back off 1s, 2s, 4s
+    last = await callGemini(model, key, prompt);
+    if (last.status === 200 && last.text) return Response.json({ text: last.text, model });
+    console.error(`attempt ${i + 1} (${model}) failed:`, last.status, last.error);
+    if (last.status !== 200 && !RETRYABLE.has(last.status)) break; // e.g. 400 bad key: retrying won't help
   }
-
-  // A response holds candidates -> content -> parts; join the text parts of the first candidate.
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-  if (!text) return res.status(502).json({ error: "Gemini sent back an empty answer. Try again." });
-  res.status(200).json({ text });
+  const status = last.status === 200 ? 502 : last.status;
+  return Response.json({ error: last.error || "Gemini sent back an empty answer. Try again." }, { status });
 }
