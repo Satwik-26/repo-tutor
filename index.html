@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repo Tutor</title>
+<meta name="description" content="Paste a public GitHub repo and learn it section by section: what the code does, why, the concepts behind it, and a quiz.">
+<meta name="theme-color" content="#fbf8ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11131c" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..800&family=Roboto+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/marked.js" defer></script>
+<script src="vendor/purify.min.js" defer></script>
+<script src="vendor/katex.min.js" defer></script>
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <b>Repo Tutor</b>
+    <button class="btn o small" id="open-settings" type="button">Settings</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Learn any repo, one section at a time.</h1>
+    <p>Paste a public GitHub repo. You get a lesson for each part: what the code does, why it was built that way, the concepts and math behind it, then two questions to check yourself.</p>
+    <form id="start" class="start">
+      <label class="field">
+        <span>GitHub repo</span>
+        <input id="repo" name="repo" placeholder="owner/name or https://github.com/owner/name" autocomplete="off" spellcheck="false" required>
+      </label>
+      <button class="btn f" id="go">Start lesson</button>
+    </form>
+    <p class="try">Try <button type="button" class="chip" data-example="Satwik-26/thai-review-analyzer">Satwik-26/thai-review-analyzer</button></p>
+    <p id="status" class="status" role="status" hidden></p>
+  </section>
+
+  <section id="course" class="course" hidden>
+    <aside class="rail">
+      <h2 id="course-title"></h2>
+      <div id="overview" class="muted"></div>
+      <ol id="steps" class="steps"></ol>
+    </aside>
+    <div id="lesson" class="lesson" aria-live="polite"></div>
+  </section>
+</main>
+
+<footer class="wrap muted">Built by <a href="https://satwik-singh.vercel.app">Satwik Singh</a> · Lessons are written by Gemini and can be wrong, so check them against the code.</footer>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Your own Gemini key</h2>
+    <p class="muted">Optional. The app uses a shared free key by default. If it runs out for the day, get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and paste it here. It stays in this browser only.</p>
+    <label class="field"><span>API key</span><input id="key" type="password" autocomplete="off"></label>
+    <div class="btns">
+      <button class="btn t" value="cancel">Cancel</button>
+      <button class="btn f" id="save-key" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

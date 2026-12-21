@@ -1,0 +1,110 @@
+/* Material 3 colour roles, same palette as satwik-singh.vercel.app (SchemeVibrant, seed #2f5bea). No green. */
+:root{color-scheme:light dark;
+--primary:light-dark(#004bef,#b7c4ff);--on-primary:light-dark(#fff,#002583);
+--pc:light-dark(#dde1ff,#0038b7);--on-pc:light-dark(#0038b7,#dde1ff);
+--sc:light-dark(#e4dfff,#464364);--on-sc:light-dark(#464364,#e4dfff);
+--tc:light-dark(#eddcff,#513e6d);--on-tc:light-dark(#513e6d,#eddcff);
+--warn:light-dark(#ffdea6,#5c4100);--on-warn:light-dark(#5c4100,#ffdea6);
+--error:light-dark(#ffdad6,#93000a);--on-error:light-dark(#93000a,#ffdad6);
+--surface:light-dark(#fbf8ff,#11131c);--on-surface:light-dark(#191b25,#e1e1ef);--on-sv:light-dark(#444654,#c4c5d6);
+--c-lowest:light-dark(#fff,#0c0e17);--c-low:light-dark(#f3f2ff,#191b25);--c:light-dark(#ededfb,#1d1f29);--c-high:light-dark(#e7e7f5,#282934);
+--outline:light-dark(#747685,#8e909f);--ov:light-dark(#c4c5d6,#444654);
+--ease:cubic-bezier(.2,0,0,1)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--surface);color:var(--on-surface);font:16px/1.6 "Roboto Flex",Roboto,system-ui,sans-serif}
+h1,h2,h3{margin:0;font-weight:500;text-wrap:balance}
+h1{font-size:clamp(36px,5vw,56px);line-height:1.1;letter-spacing:-.015em}
+h2{font-size:clamp(24px,3vw,30px);line-height:1.2}
+h3{font-size:20px;margin-bottom:8px}
+p{margin:0 0 12px;text-wrap:pretty}
+a{color:var(--primary);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:24px}
+.muted{color:var(--on-sv)}
+[hidden]{display:none!important}
+
+/* top app bar */
+.bar{position:sticky;top:0;z-index:5;background:var(--surface)}
+.bar .wrap{display:flex;align-items:center;min-height:68px}
+.bar b{font-size:20px;font-weight:600;margin-right:auto}
+
+/* buttons: pill shapes that morph on hover, like the portfolio */
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border:0;border-radius:999px;font:inherit;font-weight:500;cursor:pointer;transition:border-radius .3s var(--ease),background-color .2s}
+.btn:hover:not(:disabled){border-radius:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.f{background:var(--primary);color:var(--on-primary)}
+.btn.t{background:var(--sc);color:var(--on-sc)}
+.btn.o{background:none;box-shadow:inset 0 0 0 1px var(--outline);color:var(--primary)}
+.btn.small{min-height:40px;padding:0 18px}
+.btns{display:flex;gap:12px;justify-content:flex-end;margin-top:20px}
+.chip{border:0;font:inherit;font-size:14px;min-height:32px;padding:0 12px;border-radius:8px;background:var(--c-lowest);color:var(--primary);cursor:pointer}
+
+/* hero with the repo input */
+.hero{background:var(--pc);color:var(--on-pc);border-radius:48px;padding:clamp(28px,5vw,64px);margin-top:8px}
+.hero>p{max-width:62ch;font-size:18px;margin-top:16px}
+.start{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.start .field{flex:1 1 320px}
+.field{display:grid;gap:4px}
+.field span{font-size:13px;font-weight:500;padding-left:16px}
+.field input,textarea{font:inherit;color:var(--on-surface);background:var(--c-lowest);border:0;border-radius:16px;padding:12px 16px;min-height:48px;box-shadow:inset 0 0 0 1px var(--outline);width:100%}
+.field input:focus,textarea:focus{outline:none;box-shadow:inset 0 0 0 2px var(--primary)}
+.start .btn{align-self:end}
+.try{margin:16px 0 0;font-size:14px}
+.status{margin:16px 0 0;padding:12px 16px;border-radius:16px;background:var(--c-lowest);color:var(--on-surface)}
+.status.error{background:var(--error);color:var(--on-error)}
+
+/* course layout: section rail on the left, lesson on the right */
+.course{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;align-items:start;margin-top:32px}
+.rail{position:sticky;top:84px;background:var(--c-low);border-radius:28px;padding:24px}
+.rail h2{font-size:22px;margin-bottom:8px}
+.rail #overview{font-size:15px}
+.steps{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:6px}
+.steps button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:var(--c-lowest);border:0;border-radius:16px;padding:10px 14px;cursor:pointer}
+.steps button::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--primary)}
+.steps button:disabled{cursor:default;opacity:.55}
+.steps .done button{background:var(--pc);color:var(--on-pc)}
+.steps .done button::before{background:var(--primary)}
+.steps .now button{box-shadow:inset 0 0 0 2px var(--primary)}
+
+.lesson{scroll-margin-top:84px}
+.lesson>h2{margin-bottom:4px}
+.label{color:var(--primary);font-weight:600;font-size:14px;margin:0 0 4px}
+.files{font:13px "Roboto Mono",monospace}
+.part{background:var(--c-low);border-radius:28px;padding:clamp(20px,3vw,32px);margin-top:16px}
+.part>:last-child{margin-bottom:0}
+.quiz-title{margin:40px 0 0}
+.quiz{background:var(--tc);color:var(--on-tc);border-radius:28px;padding:clamp(20px,3vw,32px);margin-top:16px}
+.quiz .q{font-weight:500;font-size:18px}
+.quiz .q p{margin:0}
+.options{display:grid;gap:8px;margin-bottom:16px}
+.options label{display:flex;gap:12px;align-items:flex-start;background:var(--c-lowest);color:var(--on-surface);border-radius:16px;padding:12px 16px;cursor:pointer}
+.options label p{margin:0}
+.options label.right{box-shadow:inset 0 0 0 2px var(--primary)}
+.options input{margin-top:5px;accent-color:var(--primary)}
+.quiz textarea{margin-bottom:16px;resize:vertical}
+.result:not(:empty){margin-top:16px;background:var(--c-lowest);color:var(--on-surface);border-radius:20px;padding:16px 20px}
+.result>:last-child{margin-bottom:0}
+.verdict{display:inline-block;font-weight:600;border-radius:8px;padding:2px 10px}
+.verdict.good{background:var(--primary);color:var(--on-primary)}
+.verdict.mid{background:var(--warn);color:var(--on-warn)}
+.verdict.bad{background:var(--error);color:var(--on-error)}
+.next{margin:24px 0 48px}
+.loading{color:var(--on-sv);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.4}}
+
+/* markdown content from Gemini */
+.lesson table{border-collapse:collapse;width:100%;margin:12px 0;font-variant-numeric:tabular-nums;display:block;overflow-x:auto}
+.lesson th,.lesson td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--ov)}
+.lesson th{font-weight:600}
+.lesson code{font:14px "Roboto Mono",monospace;background:var(--c-high);border-radius:6px;padding:1px 5px}
+.lesson pre{background:var(--c-high);border-radius:16px;padding:16px;overflow-x:auto}
+.lesson pre code{background:none;padding:0}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+
+dialog{border:0;border-radius:28px;padding:28px;max-width:520px;background:var(--c-high);color:var(--on-surface)}
+dialog::backdrop{background:rgb(0 0 0/.4)}
+dialog h2{margin-bottom:12px}
+footer{padding:48px 24px 32px;font-size:14px}
+
+@media(max-width:860px){.course{grid-template-columns:minmax(0,1fr)}.rail{position:static}.hero{border-radius:32px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
