@@ -12,10 +12,11 @@ const RETRYABLE = new Set([429, 500, 503, 504]);
 const MAX_PROMPT_CHARS = 400_000; // roughly 100k tokens, plenty for a small repo
 
 export const config = { maxDuration: 300 }; // big repos plus retries can take a few minutes
+const BUDGET_MS = 280_000; // stop retrying before Vercel cuts us off at 300s
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function callGemini(model, key, prompt) {
+async function callGemini(model, key, prompt, timeoutMs) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   try {
     const res = await fetch(url, {
@@ -26,7 +27,7 @@ async function callGemini(model, key, prompt) {
         // Ask for raw JSON back, so the browser can JSON.parse it without stripping ``` fences.
         generationConfig: { responseMimeType: "application/json" },
       }),
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const data = await res.json().catch(() => ({}));
     // A response holds candidates -> content -> parts; join the text parts of the first candidate.
@@ -48,10 +49,13 @@ export async function POST(request) {
   const key = request.headers.get("x-gemini-key") || process.env.GEMINI_API_KEY;
   if (!key) return Response.json({ error: "No Gemini key on the server. Add your own key in Settings." }, { status: 500 });
 
+  const deadline = Date.now() + BUDGET_MS;
   let last;
   for (const [i, model] of ATTEMPTS.entries()) {
     if (i > 0) await sleep(1000 * 2 ** (i - 1)); // back off 1s, 2s, 4s
-    last = await callGemini(model, key, prompt);
+    const left = deadline - Date.now();
+    if (left < 5_000) break; // not enough time for another real try
+    last = await callGemini(model, key, prompt, Math.min(90_000, left));
     if (last.status === 200 && last.text) return Response.json({ text: last.text, model });
     console.error(`attempt ${i + 1} (${model}) failed:`, last.status, last.error);
     if (last.status !== 200 && !RETRYABLE.has(last.status)) break; // e.g. 400 bad key: retrying won't help
