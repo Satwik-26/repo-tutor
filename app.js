@@ -57,7 +57,8 @@ async function loadRepo({ owner, name }, onStatus) {
   for (const f of pickFiles(tree)) {
     if (total > MAX_TOTAL_CHARS) break;
     onStatus(`Reading ${f.path}…`);
-    const r = await fetch(`https://raw.githubusercontent.com/${owner}/${name}/${branch}/${f.path}`);
+    const path = f.path.split("/").map(encodeURIComponent).join("/"); // spaces, # and ? in names
+    const r = await fetch(`https://raw.githubusercontent.com/${owner}/${name}/${branch}/${path}`);
     if (!r.ok) continue;
     let text = await r.text();
     if (f.path.endsWith(".ipynb")) text = notebookToText(text);
@@ -81,9 +82,43 @@ async function ask(prompt) {
     body: JSON.stringify({ prompt }),
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 429) throw new Error("The shared Gemini key hit its limit. Add your own free key in Settings.");
+  if (r.status === 429) {
+    throw new Error(ownKey ? "Your Gemini key hit its limit for now. Wait a minute and try again."
+                           : "The shared Gemini key hit its limit. Add your own free key in Settings.");
+  }
+  if (r.status === 504) throw new Error("Gemini took too long to answer. Try again.");
   if (!r.ok) throw new Error(data.error || `Server error ${r.status}`);
-  return JSON.parse(data.text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  try {
+    return JSON.parse(data.text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  } catch {
+    throw new Error("Gemini's answer came back garbled. Try again.");
+  }
+}
+
+// Gemini usually follows the JSON shape, but not always. Check before the UI relies on it.
+export function checkCourse(c) {
+  if (!c?.title || !Array.isArray(c.sections) || !c.sections.length || !c.sections.every((s) => s?.title)) {
+    throw new Error("Gemini's lesson plan came back incomplete. Try again.");
+  }
+  c.sections.forEach((s) => (s.files = [].concat(s.files ?? []).filter((f) => typeof f === "string")));
+  return c;
+}
+
+export function checkLesson(L) {
+  const ok = L?.what && L.why && L.concepts && L.open?.question && Array.isArray(L.mcq?.options) &&
+    L.mcq.options.length >= 2 && L.mcq.options[Number(L.mcq.answer)] != null;
+  if (!ok) throw new Error("Gemini's lesson came back incomplete. Try again.");
+  return L;
+}
+
+// Models love putting the right answer first, so shuffle the options (Fisher-Yates).
+export function shuffleOptions(mcq, random = Math.random) {
+  const order = mcq.options.map((_, n) => n);
+  for (let n = order.length - 1; n > 0; n--) {
+    const k = Math.floor(random() * (n + 1));
+    [order[n], order[k]] = [order[k], order[n]];
+  }
+  return { ...mcq, options: order.map((n) => mcq.options[n]), answer: order.indexOf(Number(mcq.answer)) };
 }
 
 const TUTOR = `You are a patient tutor. The learner is a university CS student rebuilding fundamentals,
@@ -93,8 +128,8 @@ Never invent code that is not in the files. Reply with JSON only.`;
 
 const fileBlock = (files) => files.map((f) => `===== FILE: ${f.path} =====\n${f.text}`).join("\n\n");
 
-function planCourse(repo) {
-  return ask(`${TUTOR}
+async function planCourse(repo) {
+  return checkCourse(await ask(`${TUTOR}
 
 Here is the GitHub repo ${repo.owner}/${repo.name}. ${repo.description}
 All files in the repo: ${repo.allPaths.slice(0, 300).join(", ")}
@@ -107,13 +142,13 @@ Each section lists the file paths (from the FILE headers above) it covers.
 
 JSON shape:
 {"title": "short course title", "overview": "2-3 sentence markdown summary of the repo",
- "sections": [{"title": "...", "files": ["path", ...], "focus": "one sentence on what this section teaches"}]}`);
+ "sections": [{"title": "...", "files": ["path", ...], "focus": "one sentence on what this section teaches"}]}`));
 }
 
-function makeLesson(repo, course, i) {
+async function makeLesson(repo, course, i) {
   const s = course.sections[i];
   const files = repo.files.filter((f) => s.files.includes(f.path));
-  return ask(`${TUTOR}
+  const L = checkLesson(await ask(`${TUTOR}
 
 Course: ${course.title}. ${course.overview}
 Sections: ${course.sections.map((x, j) => `${j + 1}. ${x.title}`).join("; ")}
@@ -132,7 +167,8 @@ Then two quiz questions that check understanding (not trivia):
 JSON shape:
 {"what": "...", "why": "...", "concepts": "...",
  "mcq": {"question": "...", "options": ["...", "...", "...", "..."], "answer": 0, "explanation": "..."},
- "open": {"question": "...", "rubric": "..."}}`);
+ "open": {"question": "...", "rubric": "..."}}`));
+  return { ...L, mcq: shuffleOptions(L.mcq) };
 }
 
 function gradeAnswer(question, rubric, answer) {
@@ -154,7 +190,10 @@ JSON shape: {"score": 2, "feedback": "..."}`);
 // backslashes and underscores inside LaTeX (e.g. TP_c turns into italics).
 export function renderMarkdown(src = "") {
   const math = [];
-  src = src.replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (_, block, inline) => {
+  // Code is matched first and left alone, so shell variables like $HOME stay as typed.
+  // Inline math can't start or end with a space, so prices like "$5 and $10" aren't math.
+  src = String(src).replace(/(```[\s\S]*?```|`[^`\n]*`)|\$\$([\s\S]+?)\$\$|\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_, code, block, inline) => {
+    if (code) return code;
     math.push(katex.renderToString(block ?? inline, { displayMode: block != null, throwOnError: false }));
     return `%%MATH${math.length - 1}%%`;
   });
@@ -176,6 +215,7 @@ function setStatus(text, isError = false) {
 
 async function start(e) {
   e?.preventDefault();
+  if ($("#go").disabled) return; // a lesson is already loading
   const repoRef = parseRepo($("#repo").value);
   if (!repoRef) return setStatus("That doesn't look like a GitHub repo. Try owner/name or a github.com link.", true);
 
@@ -183,8 +223,11 @@ async function start(e) {
   $("#course").hidden = true;
   try {
     state.repo = await loadRepo(repoRef, setStatus);
-    setStatus(`Read ${state.repo.files.length} files. Planning the lessons…`);
-    state.course = await planCourse(state.repo);
+    const startedAt = Date.now();
+    const tick = () => setStatus(`Read ${state.repo.files.length} files. Planning the lessons… ${Math.round((Date.now() - startedAt) / 1000)}s (usually under a minute)`);
+    tick();
+    const timer = setInterval(tick, 1000);
+    state.course = await planCourse(state.repo).finally(() => clearInterval(timer));
     state.lessons = [];
     state.unlocked = 0;
     history.replaceState(null, "", `?repo=${repoRef.owner}/${repoRef.name}`);
@@ -201,6 +244,8 @@ async function start(e) {
 function renderCourse() {
   const { course } = state;
   $("#course").hidden = false;
+  $("#how").hidden = true;
+  $("#hero").classList.add("compact");
   $("#course-title").textContent = course.title;
   $("#overview").innerHTML = renderMarkdown(course.overview);
   $("#steps").replaceChildren(
@@ -219,14 +264,16 @@ function renderCourse() {
 
 // Lessons are cached as promises, so the next one can load in the background while you read.
 function lesson(i) {
-  state.lessons[i] ??= makeLesson(state.repo, state.course, i).catch((err) => {
-    state.lessons[i] = undefined; // allow a retry
+  const cache = state.lessons; // a new repo gets a new array, so old requests can't write into it
+  cache[i] ??= makeLesson(state.repo, state.course, i).catch((err) => {
+    cache[i] = undefined; // allow a retry
     throw err;
   });
-  return state.lessons[i];
+  return cache[i];
 }
 
 async function openSection(i) {
+  const { course } = state;
   state.current = i;
   renderCourse();
   const box = $("#lesson");
@@ -242,7 +289,7 @@ async function openSection(i) {
     retry.addEventListener("click", () => openSection(i));
     return box.append(p, retry);
   }
-  if (state.current !== i) return; // the learner clicked elsewhere while this loaded
+  if (state.current !== i || state.course !== course) return; // they moved on while this loaded
   if (i + 1 < state.course.sections.length) lesson(i + 1).catch(() => {}); // prefetch
 
   const s = state.course.sections[i];
@@ -288,7 +335,10 @@ async function openSection(i) {
     e.preventDefault();
     const picked = Number(new FormData(mcq).get("opt"));
     const right = picked === Number(L.mcq.answer);
-    mcq.querySelectorAll("label").forEach((l, n) => l.classList.toggle("right", n === Number(L.mcq.answer)));
+    mcq.querySelectorAll("label").forEach((l, n) => {
+      l.classList.toggle("right", n === Number(L.mcq.answer));
+      l.classList.toggle("wrong", n === picked && !right);
+    });
     mcq.querySelector(".result").innerHTML =
       `<p class="verdict ${right ? "good" : "bad"}">${right ? "Correct" : "Not quite"}</p>` + renderMarkdown(L.mcq.explanation);
     mcq.querySelector("button").disabled = true;
@@ -308,8 +358,9 @@ async function openSection(i) {
     result.innerHTML = `<p class="loading">Grading…</p>`;
     try {
       const g = await gradeAnswer(L.open.question, L.open.rubric, open.querySelector("textarea").value);
-      const verdict = ["Not yet", "Partly right", "Nailed it"][g.score] ?? "Graded";
-      result.innerHTML = `<p class="verdict ${g.score === 2 ? "good" : g.score === 1 ? "mid" : "bad"}">${verdict}</p>` + renderMarkdown(g.feedback);
+      const score = Number(g.score); // sometimes comes back as the string "2"
+      const verdict = ["Not yet", "Partly right", "Nailed it"][score] ?? "Graded";
+      result.innerHTML = `<p class="verdict ${["bad", "mid", "good"][score] ?? "mid"}">${verdict}</p>` + renderMarkdown(g.feedback);
       done.open = true;
       maybeUnlock();
     } catch (err) {
@@ -328,9 +379,13 @@ function setupSettings() {
     $("#key").value = localStorage.getItem("geminiKey") || "";
     dlg.showModal();
   });
-  $("#save-key").addEventListener("click", () => {
+  $("#cancel-key").addEventListener("click", () => dlg.close());
+  // Save is the form's only submit button, so pressing Enter in the key field saves too.
+  dlg.addEventListener("close", () => {
+    if (dlg.returnValue !== "save") return;
     const k = $("#key").value.trim();
     k ? localStorage.setItem("geminiKey", k) : localStorage.removeItem("geminiKey");
+    dlg.returnValue = "";
   });
 }
 

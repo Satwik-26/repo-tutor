@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Repo Tutor</title>
 <meta name="description" content="Paste a public GitHub repo and learn it section by section: what the code does, why, the concepts behind it, and a quiz.">
+<meta property="og:title" content="Repo Tutor">
+<meta property="og:description" content="Paste a public GitHub repo and learn it section by section, with quizzes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23004bef'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='16' font-weight='700' fill='white' text-anchor='middle'%3ERT%3C/text%3E%3C/svg%3E">
 <meta name="theme-color" content="#fbf8ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11131c" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,7 +29,7 @@
 </header>
 
 <main class="wrap">
-  <section class="hero">
+  <section class="hero" id="hero">
     <h1>Learn any repo, one section at a time.</h1>
     <p>Paste a public GitHub repo. You get a lesson for each part: what the code does, why it was built that way, the concepts and math behind it, then two questions to check yourself.</p>
     <form id="start" class="start">
@@ -38,6 +41,12 @@
     </form>
     <p class="try">Try <button type="button" class="chip" data-example="Satwik-26/thai-review-analyzer">Satwik-26/thai-review-analyzer</button></p>
     <p id="status" class="status" role="status" hidden></p>
+  </section>
+
+  <section id="how" class="how" aria-label="How it works">
+    <div class="card"><b>1</b><h3>Reads the repo</h3><p>Pulls the README and code straight from GitHub, skipping data and build files.</p></div>
+    <div class="card"><b>2</b><h3>Plans a course</h3><p>Splits the code into 3 to 6 sections in the order you'd want to learn them.</p></div>
+    <div class="card"><b>3</b><h3>Teaches and quizzes</h3><p>Explains each part with real math and tables, then checks you with two questions.</p></div>
   </section>
 
   <section id="course" class="course" hidden>
@@ -58,7 +67,7 @@
     <p class="muted">Optional. The app uses a shared free key by default. If it runs out for the day, get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and paste it here. It stays in this browser only.</p>
     <label class="field"><span>API key</span><input id="key" type="password" autocomplete="off"></label>
     <div class="btns">
-      <button class="btn t" value="cancel">Cancel</button>
+      <button class="btn t" type="button" id="cancel-key">Cancel</button>
       <button class="btn f" id="save-key" value="save">Save</button>
     </div>
   </form>
