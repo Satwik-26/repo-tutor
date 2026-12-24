@@ -1,5 +1,7 @@
 # Repo Tutor
 
+[![CI](https://github.com/Satwik-26/repo-tutor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Satwik-26/repo-tutor/actions/workflows/ci.yml)
+
 Paste a public GitHub repo and learn it one section at a time. For each section you get:
 
 1. **What this part does**, walking through the code
