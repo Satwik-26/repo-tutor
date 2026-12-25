@@ -275,6 +275,7 @@ function renderCourse() {
       b.disabled = i > state.unlocked;
       b.addEventListener("click", () => openSection(i));
       li.className = i < state.unlocked ? "done" : i === state.current ? "now" : "";
+      if (i === state.current) b.setAttribute("aria-current", "step");
       li.append(b);
       return li;
     })
@@ -335,7 +336,7 @@ async function openSection(i) {
     const last = i + 1 >= state.course.sections.length;
     const next = Object.assign(document.createElement("button"), {
       className: "btn f",
-      textContent: last ? "You finished the repo. Try another" : `Next: ${state.course.sections[i + 1].title}`,
+      textContent: last ? "Finished. Try another repo" : "Next section",
     });
     next.addEventListener("click", () => (last ? $("#repo").focus() : openSection(i + 1)));
     box.querySelector(".next").replaceChildren(next);
@@ -358,6 +359,9 @@ async function openSection(i) {
     mcq.querySelectorAll("label").forEach((l, n) => {
       l.classList.toggle("right", n === Number(L.mcq.answer));
       l.classList.toggle("wrong", n === picked && !right);
+      // Say it in words too, not everyone can tell the colours apart.
+      const mark = n === Number(L.mcq.answer) ? "Correct answer" : n === picked ? "Your answer" : "";
+      if (mark) l.append(Object.assign(document.createElement("span"), { className: "mark", textContent: mark }));
     });
     mcq.querySelector(".result").innerHTML =
       `<p class="verdict ${right ? "good" : "bad"}">${right ? "Correct" : "Not quite"}</p>` + renderMarkdown(L.mcq.explanation);
