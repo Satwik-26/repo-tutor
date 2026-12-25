@@ -65,3 +65,12 @@ test("errors on the shared key don't show Gemini's own message", async (t) => {
   assert.equal(res.status, 403);
   assert.doesNotMatch((await res.json()).error, /12345/);
 });
+
+test("visitors from the EU, UK and Switzerland are refused, even with their own key", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => reply(200, { candidates: [{ content: { parts: [{ text: "{}" }] } }] }));
+  const from = (country) =>
+    POST(new Request("http://x/api/gemini", { method: "POST", body: '{"prompt":"hi"}', headers: { "content-type": "application/json", "x-gemini-key": "k", "x-vercel-ip-country": country } }));
+  for (const c of ["DE", "GB", "CH", "NO"]) assert.equal((await from(c)).status, 451);
+  assert.equal(fetch.mock.callCount(), 0);
+  for (const c of ["TH", "IN", "US"]) assert.equal((await from(c)).status, 200);
+});

@@ -28,6 +28,14 @@ export function overLimit(ip, now = Date.now()) {
   return ++visitor.count > LIMIT;
 }
 
+// Google only allows apps on the free Gemini tier outside the EEA, Switzerland and the UK:
+// https://ai.google.dev/gemini-api/terms (Use Restrictions). Delete this check if the key moves to the paid tier.
+const BLOCKED = new Set((
+  "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE " + // EU
+  "AX GF GP MF MQ RE YT " + // parts of the EU with their own country code
+  "IS LI NO CH GB"
+).split(" "));
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function callGemini(model, key, prompt, timeoutMs) {
@@ -56,6 +64,10 @@ export async function POST(request) {
   // Browsers only let another website send JSON here if we allow it, and we don't. Plain text would get through.
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return Response.json({ error: "Send JSON." }, { status: 415 });
+  }
+  // Vercel works the country out from the IP address and sets this header itself.
+  if (BLOCKED.has(request.headers.get("x-vercel-ip-country"))) {
+    return Response.json({ error: "Sorry, Repo Tutor isn't available in the EU, UK or Switzerland, because Google doesn't allow its free Gemini there." }, { status: 451 });
   }
   const body = await request.json().catch(() => ({}));
   const prompt = body?.prompt; // the body can be the JSON value null
