@@ -1,0 +1,25 @@
+name: Daily health check
+
+# Checks the live site and one real Gemini answer. GitHub emails the repo owner when it fails.
+on:
+  schedule:
+    - cron: "17 1 * * *" # 8:17 AM in Bangkok
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE: https://satwik-repo-tutor.vercel.app
+    steps:
+      - name: The page loads
+        run: curl --fail --silent --show-error --retry 3 --output /dev/null "$SITE"
+      - name: Gemini answers
+        run: |
+          curl --fail-with-body --silent --show-error --retry 2 --retry-delay 60 --max-time 290 \
+            -H 'content-type: application/json' -d '{"prompt":"Reply with the JSON {\"ok\": true}"}' \
+            "$SITE/api/gemini" | tee answer.json
+          jq --exit-status '.text | fromjson | .ok == true' answer.json

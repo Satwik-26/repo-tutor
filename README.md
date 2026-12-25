@@ -36,4 +36,12 @@ vercel dev                    # local server with the /api function
 
 Environment variables on Vercel: `GEMINI_API_KEY` (from aistudio.google.com/apikey), optional `GEMINI_MODEL` (default `gemini-3.5-flash`).
 
+## Safety
+
+- **Rate limit**: 30 requests an hour per visitor on the shared key (`overLimit`), plus a Vercel Firewall rule on `/api/gemini` that counts across server copies. The key is on the free tier with no billing, so the worst case is a used-up daily quota, not a bill.
+- **Other websites can't use the endpoint**: it only takes JSON, which browsers block across sites unless the server opts in.
+- **Prompt injection**: repo files and quiz answers are marked as untrusted in the prompts, `"""` is stripped from answers so they can't break out of their quotes, and lesson HTML is sanitized. The model has no tools and no secrets in its prompts, so a hostile repo can at worst produce a bad lesson.
+- **Browser rules** (`vercel.json`): a Content-Security-Policy only allows this site's own scripts and connections to GitHub, which also protects a visitor's saved key.
+- **Monitoring**: `.github/workflows/health.yml` checks the live site and one real Gemini answer every day. GitHub emails when it fails.
+
 No build step and no framework: `index.html`, `style.css`, `app.js` and one function. Libraries (marked, DOMPurify, KaTeX) are vendored in `vendor/`.

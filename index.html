@@ -44,9 +44,9 @@
   </section>
 
   <section id="how" class="how" aria-label="How it works">
-    <div class="card"><b>1</b><h3>Reads the repo</h3><p>Pulls the README and code straight from GitHub, skipping data and build files.</p></div>
-    <div class="card"><b>2</b><h3>Plans a course</h3><p>Splits the code into 3 to 6 sections in the order you'd want to learn them.</p></div>
-    <div class="card"><b>3</b><h3>Teaches and quizzes</h3><p>Explains each part with real math and tables, then checks you with two questions.</p></div>
+    <div class="card"><b>1</b><h2>Reads the repo</h2><p>Pulls the README and code straight from GitHub, skipping data and build files.</p></div>
+    <div class="card"><b>2</b><h2>Plans a course</h2><p>Splits the code into 3 to 6 sections in the order you'd want to learn them.</p></div>
+    <div class="card"><b>3</b><h2>Teaches and quizzes</h2><p>Explains each part with real math and tables, then checks you with two questions.</p></div>
   </section>
 
   <section id="course" class="course" hidden>
@@ -55,16 +55,21 @@
       <div id="overview" class="muted"></div>
       <ol id="steps" class="steps"></ol>
     </aside>
-    <div id="lesson" class="lesson" aria-live="polite"></div>
+    <div id="lesson" class="lesson"></div>
   </section>
 </main>
 
-<footer class="wrap muted">Built by <a href="https://satwik-singh.vercel.app">Satwik Singh</a> · Lessons are written by Gemini and can be wrong, so check them against the code.</footer>
+<footer class="wrap muted">Built by <a href="https://satwik-singh.vercel.app">Satwik Singh</a> · Lessons are written by Gemini and can be wrong, so check them against the code.
+  <details>
+    <summary>Privacy</summary>
+    <p>There are no accounts, no cookies and no database. The repo's code and the answers you type go through this site's server to Google's Gemini. On a free key, Google may use them to improve its products and people at Google may read them, so don't type anything private. If you add your own key, it's saved in this browser and sent along with each request. Clear it in Settings to delete it. The server counts requests per IP address for up to an hour to stop abuse, and our host Vercel keeps its own short-term logs.</p>
+  </details>
+</footer>
 
 <dialog id="settings">
   <form method="dialog">
     <h2>Your own Gemini key</h2>
-    <p class="muted">Optional. The app uses a shared free key by default. If it runs out for the day, get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and paste it here. It stays in this browser only.</p>
+    <p class="muted">Optional. The app uses a shared free key by default. If it runs out for the day, get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and paste it here. It's saved in this browser and only used for your own requests.</p>
     <label class="field"><span>API key</span><input id="key" type="password" autocomplete="off"></label>
     <div class="btns">
       <button class="btn t" type="button" id="cancel-key">Cancel</button>
