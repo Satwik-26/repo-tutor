@@ -79,6 +79,7 @@ a{color:var(--primary);text-underline-offset:3px}
 .steps .now button{box-shadow:inset 0 0 0 2px var(--primary)}
 
 .lesson{scroll-margin-top:84px}
+.lesson,.rail,.status{overflow-wrap:break-word}
 .lesson>h2{margin-bottom:4px}
 .label{color:var(--primary);font-weight:600;font-size:14px;margin:0 0 4px}
 .files{font:13px "Roboto Mono",monospace}

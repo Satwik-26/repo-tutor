@@ -25,3 +25,8 @@ test("does not retry a bad key", async (t) => {
   assert.equal(res.status, 400);
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("a null body is a 400, not a crash", async () => {
+  const res = await POST(new Request("http://x/api/gemini", { method: "POST", body: "null" }));
+  assert.equal(res.status, 400);
+});

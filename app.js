@@ -21,7 +21,8 @@ export function parseRepo(input) {
 async function github(path) {
   const r = await fetch(`https://api.github.com/repos/${path}`);
   if (r.status === 404) throw new Error("Repo not found. Is it public and spelled right?");
-  if (r.status === 403) throw new Error("GitHub's rate limit hit (60 requests an hour without login). Try again later.");
+  if (r.status === 409) throw new Error("This repo is empty, so there is nothing to teach yet.");
+  if (r.status === 403 || r.status === 429) throw new Error("GitHub's rate limit hit (60 requests an hour without login). Try again later.");
   if (!r.ok) throw new Error(`GitHub error ${r.status}`);
   return r.json();
 }
@@ -46,7 +47,7 @@ export function pickFiles(tree) {
     });
 }
 
-async function loadRepo({ owner, name }, onStatus) {
+export async function loadRepo({ owner, name }, onStatus) {
   onStatus("Looking up the repo…");
   const info = await github(`${owner}/${name}`);
   const branch = info.default_branch;
@@ -55,13 +56,21 @@ async function loadRepo({ owner, name }, onStatus) {
   const files = [];
   let total = 0;
   for (const f of pickFiles(tree)) {
-    if (total > MAX_TOTAL_CHARS) break;
+    if (total > MAX_TOTAL_CHARS * 0.95) break; // full enough, don't walk the rest of a huge repo
+    const isNotebook = f.path.endsWith(".ipynb"); // its size is mostly outputs, so it can't be judged before reading
+    if (!isNotebook && total + f.size > MAX_TOTAL_CHARS) continue; // won't fit, skip the download
     onStatus(`Reading ${f.path}…`);
     const path = f.path.split("/").map(encodeURIComponent).join("/"); // spaces, # and ? in names
     const r = await fetch(`https://raw.githubusercontent.com/${owner}/${name}/${branch}/${path}`);
     if (!r.ok) continue;
     let text = await r.text();
-    if (f.path.endsWith(".ipynb")) text = notebookToText(text);
+    if (isNotebook) {
+      try {
+        text = notebookToText(text);
+      } catch {
+        continue; // broken JSON or a Git LFS pointer: skip this file, keep the rest of the repo
+      }
+    }
     text = text.slice(0, MAX_FILE_CHARS);
     if (total + text.length > MAX_TOTAL_CHARS) continue;
     files.push({ path: f.path, text });
@@ -106,7 +115,7 @@ export function checkCourse(c) {
 
 export function checkLesson(L) {
   const ok = L?.what && L.why && L.concepts && L.open?.question && Array.isArray(L.mcq?.options) &&
-    L.mcq.options.length >= 2 && L.mcq.options[Number(L.mcq.answer)] != null;
+    L.mcq.options.length >= 2 && L.mcq.options[parseInt(L.mcq.answer)] != null; // parseInt, because Number(null) is 0
   if (!ok) throw new Error("Gemini's lesson came back incomplete. Try again.");
   return L;
 }
@@ -186,6 +195,13 @@ JSON shape: {"score": 2, "feedback": "..."}`);
 
 /* ---------- 3. Rendering markdown + math ---------- */
 
+// A repo can carry text that steers Gemini, so lessons may not contain fake forms, tracking images,
+// or styles and ids that take over the page. DOMPurify already removes scripts.
+const PURIFY = {
+  FORBID_TAGS: ["style", "form", "input", "textarea", "select", "button", "img", "svg", "video", "audio"],
+  FORBID_ATTR: ["style", "id", "name", "title"],
+};
+
 // Math is pulled out before markdown parsing, because marked would eat the
 // backslashes and underscores inside LaTeX (e.g. TP_c turns into italics).
 export function renderMarkdown(src = "") {
@@ -198,8 +214,8 @@ export function renderMarkdown(src = "") {
     return `%%MATH${math.length - 1}%%`;
   });
   // Gemini's text is based on someone else's repo, so sanitize before it touches the page.
-  const html = DOMPurify.sanitize(marked.parse(src));
-  return html.replace(/%%MATH(\d+)%%/g, (_, n) => math[n]);
+  const html = DOMPurify.sanitize(marked.parse(src), PURIFY);
+  return html.replace(/%%MATH(\d+)%%/g, (found, n) => math[n] ?? found);
 }
 
 /* ---------- 4. The UI ---------- */
@@ -283,6 +299,7 @@ async function openSection(i) {
   try {
     L = await lesson(i);
   } catch (err) {
+    if (state.current !== i || state.course !== course) return; // a late error must not replace the open lesson
     box.innerHTML = "";
     const p = Object.assign(document.createElement("p"), { className: "status error", textContent: err.message });
     const retry = Object.assign(document.createElement("button"), { className: "btn t", textContent: "Try again" });
@@ -309,7 +326,7 @@ async function openSection(i) {
 
   const done = { mcq: false, open: false };
   const maybeUnlock = () => {
-    if (!done.mcq || !done.open) return;
+    if (!done.mcq || !done.open || state.course !== course) return;
     state.unlocked = Math.max(state.unlocked, i + 1);
     renderCourse();
     const last = i + 1 >= state.course.sections.length;
