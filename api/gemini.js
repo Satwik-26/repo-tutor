@@ -40,7 +40,7 @@ async function callGemini(model, key, prompt, timeoutMs) {
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const prompt = body.prompt;
+  const prompt = body?.prompt; // the body can be the JSON value null
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > MAX_PROMPT_CHARS) {
     return Response.json({ error: "Prompt is missing or too long." }, { status: 400 });
   }

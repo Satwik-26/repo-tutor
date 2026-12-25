@@ -28,7 +28,7 @@ test("notebookToText keeps cell sources and drops outputs", () => {
   assert.equal(notebookToText(nb), "# --- code cell ---\nx = 1\nprint(x)");
 });
 
-import { checkCourse, checkLesson, shuffleOptions, renderMarkdown } from "../app.js";
+import { checkCourse, checkLesson, shuffleOptions, renderMarkdown, loadRepo } from "../app.js";
 
 test("shuffleOptions moves the options but keeps the answer pointing at the same text", () => {
   const mcq = { question: "q", options: ["right", "b", "c", "d"], answer: 0 };
@@ -44,6 +44,7 @@ test("checkCourse and checkLesson reject incomplete answers and tidy files", () 
   const L = { what: "w", why: "y", concepts: "c", open: { question: "q" }, mcq: { options: ["a", "b"], answer: "1" } };
   assert.equal(checkLesson(L), L);
   assert.throws(() => checkLesson({ ...L, mcq: { options: ["a", "b"], answer: 5 } }), /incomplete/);
+  assert.throws(() => checkLesson({ ...L, mcq: { options: ["a", "b"], answer: null } }), /incomplete/);
 });
 
 test("renderMarkdown renders math but leaves code and prices alone", () => {
@@ -55,4 +56,31 @@ test("renderMarkdown renders math but leaves code and prices alone", () => {
   assert.equal(renderMarkdown("run `echo $HOME $USER` now"), "run `echo $HOME $USER` now");
   assert.equal(renderMarkdown("```sh\ncd $DIR && ls $DIR\n```"), "```sh\ncd $DIR && ls $DIR\n```");
   assert.equal(renderMarkdown("costs $5 and $10"), "costs $5 and $10");
+  assert.equal(renderMarkdown("literal %%MATH7%%"), "literal %%MATH7%%");
+});
+
+// Fake GitHub: `files` maps path to content, every other file is 1,000 characters.
+function mockGitHub(t, tree, files = {}) {
+  const downloads = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("/git/trees/")) return Response.json({ tree });
+    if (url.includes("api.github.com")) return Response.json({ default_branch: "main" });
+    const path = url.split("/main/")[1];
+    downloads.push(path);
+    return new Response(files[path] ?? "x".repeat(1000));
+  });
+  return downloads;
+}
+const blob = (path, size = 1000) => ({ type: "blob", path, size });
+
+test("loadRepo skips a broken notebook instead of failing the whole repo", async (t) => {
+  mockGitHub(t, [blob("README.md"), blob("a.ipynb")], { "a.ipynb": "version https://git-lfs.github.com/spec/v1" });
+  const repo = await loadRepo({ owner: "a", name: "b" }, () => {});
+  assert.deepEqual(repo.files.map((f) => f.path), ["README.md"]);
+});
+
+test("loadRepo stops downloading once the size budget is full", async (t) => {
+  const downloads = mockGitHub(t, Array.from({ length: 3000 }, (_, i) => blob(`src/f${i}.py`)));
+  await loadRepo({ owner: "a", name: "b" }, () => {});
+  assert.ok(downloads.length <= 200, `${downloads.length} downloads`);
 });
