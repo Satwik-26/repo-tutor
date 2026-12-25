@@ -14,6 +14,20 @@ const MAX_PROMPT_CHARS = 400_000; // roughly 100k tokens, plenty for a small rep
 export const config = { maxDuration: 300 }; // big repos plus retries can take a few minutes
 const BUDGET_MS = 280_000; // stop retrying before Vercel cuts us off at 300s
 
+// Requests on the shared key, per visitor. A full lesson takes about 15 calls.
+// shortcut: counts live in this server's memory, so they reset when Vercel starts a new copy. The hard
+// limit is the Vercel Firewall rule (see README). Use a shared store like Redis if billing is ever on.
+const LIMIT = 30;
+const WINDOW_MS = 60 * 60 * 1000;
+const seen = new Map(); // ip -> { count, resetAt }
+
+export function overLimit(ip, now = Date.now()) {
+  for (const [k, v] of seen) if (v.resetAt <= now) seen.delete(k); // don't keep old visitors around
+  const visitor = seen.get(ip) ?? { count: 0, resetAt: now + WINDOW_MS };
+  seen.set(ip, visitor);
+  return ++visitor.count > LIMIT;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function callGemini(model, key, prompt, timeoutMs) {
@@ -39,15 +53,23 @@ async function callGemini(model, key, prompt, timeoutMs) {
 }
 
 export async function POST(request) {
+  // Browsers only let another website send JSON here if we allow it, and we don't. Plain text would get through.
+  if (!request.headers.get("content-type")?.startsWith("application/json")) {
+    return Response.json({ error: "Send JSON." }, { status: 415 });
+  }
   const body = await request.json().catch(() => ({}));
   const prompt = body?.prompt; // the body can be the JSON value null
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > MAX_PROMPT_CHARS) {
     return Response.json({ error: "Prompt is missing or too long." }, { status: 400 });
   }
 
-  // shortcut: anyone can call this endpoint with any prompt. With a free-tier key that only burns the daily quota, never money. Add rate limiting if billing is ever turned on.
-  const key = request.headers.get("x-gemini-key") || process.env.GEMINI_API_KEY;
+  const ownKey = request.headers.get("x-gemini-key");
+  const key = ownKey || process.env.GEMINI_API_KEY;
   if (!key) return Response.json({ error: "No Gemini key on the server. Add your own key in Settings." }, { status: 500 });
+  // Vercel sets x-real-ip itself, so a visitor can't fake it.
+  if (!ownKey && overLimit(request.headers.get("x-real-ip") ?? "unknown")) {
+    return Response.json({ error: "Too many requests. Add your own free key in Settings." }, { status: 429 });
+  }
 
   const deadline = Date.now() + BUDGET_MS;
   let last;
@@ -61,5 +83,7 @@ export async function POST(request) {
     if (last.status !== 200 && !RETRYABLE.has(last.status)) break; // e.g. 400 bad key: retrying won't help
   }
   const status = last.status === 200 ? 502 : last.status;
-  return Response.json({ error: last.error || "Gemini sent back an empty answer. Try again." }, { status });
+  // Gemini's own message can name the project behind the key, so only show it to the key's owner.
+  const reason = ownKey && last.error;
+  return Response.json({ error: reason || "Gemini couldn't answer. Try again in a minute." }, { status });
 }
